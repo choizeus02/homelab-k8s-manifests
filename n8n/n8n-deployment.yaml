@@ -1,0 +1,125 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    service: n8n
+  name: n8n
+  namespace: n8n
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      service: n8n
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        service: n8n
+    spec:
+      securityContext:
+        fsGroup: 1000
+      initContainers:
+        - name: volume-permissions
+          image: busybox:1.36
+          command: ["sh", "-c", "chown 1000:1000 /data"]
+          volumeMounts:
+            - name: n8n-claim0
+              mountPath: /data
+        # 여기부터 git pull용 initContainer 추가
+        #        - name: git-pull
+        #          image: alpine/git
+        #  env:
+        #   - name: GIT_SSH_COMMAND
+        #     value: "ssh -i /root/.ssh/id_rsa -o StrictHostKeyChecking=no"
+        # command:
+        #   - sh
+        # args:
+        #   - -c
+        #   - |
+        #     chmod 600 /root/.ssh/id_rsa && \
+        #     ssh-keyscan github.com >> /root/.ssh/known_hosts && \
+        #     git config --global --add safe.directory /mnt/data/webdav/data/Obsidian && \
+        #     cd /mnt/data/webdav/data/Obsidian && \
+        #     git pull origin main || echo "git pull failed, continuing"
+        # volumeMounts:
+        #   - name: obsidian-repo
+        #     mountPath: /mnt/data/webdav/data/Obsidian
+        #   - name: ssh-key-secret
+        #     mountPath: /root/.ssh
+        #     readOnly: true
+
+      containers:
+        - command:
+            - /bin/sh
+          args:
+            - -c
+            - sleep 5; n8n start
+          env:
+            - name: DB_TYPE
+              value: postgresdb
+            - name: DB_POSTGRESDB_HOST
+              value: postgres-service.n8n.svc.cluster.local
+            - name: DB_POSTGRESDB_PORT
+              value: "5432"
+            - name: DB_POSTGRESDB_DATABASE
+              value: n8n
+            - name: DB_POSTGRESDB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_NON_ROOT_USER
+            - name: DB_POSTGRESDB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_NON_ROOT_PASSWORD
+            - name: N8N_PROTOCOL
+              value: http
+            - name: N8N_PORT
+              value: "5678"
+            - name: N8N_SECURE_COOKIE
+              value: "false"
+            - name: WEBHOOK_URL
+              value: http://180.70.234.175:5678/
+            - name: N8N_EXEC_ALLOW_CUSTOM
+              value: "true"
+          image: n8nio/n8n
+          name: n8n
+          ports:
+            - containerPort: 5678
+          resources:
+            requests:
+              memory: "250Mi"
+            limits:
+              memory: "500Mi"
+          volumeMounts:
+            - mountPath: /home/node/.n8n
+              name: n8n-claim0
+            - mountPath: /shared-data
+              name: n8n-nas-storage
+            - name: ssh-key-volume
+              mountPath: /home/node/.ssh # .ssh 디렉토리에 마운트
+      restartPolicy: Always
+      volumes:
+        - name: n8n-claim0
+          persistentVolumeClaim:
+            claimName: n8n-claim0
+        - name: n8n-secret
+          secret:
+            secretName: n8n-secret
+        - name: postgres-secret
+          secret:
+            secretName: postgres-secret
+        - name: n8n-nas-storage
+          persistentVolumeClaim:
+            claimName: n8n-data-pvc
+        - name: ssh-key-volume
+          secret:
+            secretName: n8n-ssh-key
+            defaultMode: 0400
+        # ssh 키 시크릿 볼륨 추가
+        #        - name: ssh-key-secret
+        #  secret:
+        #    secretName: ssh-key-secret
+

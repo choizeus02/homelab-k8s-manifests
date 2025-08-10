@@ -1,0 +1,35 @@
+# ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: certi-viewer-ingress
+  annotations:
+    # letsencrypt-staging 부터 테스트 후, 성공하면 letsencrypt-prod 로 변경
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - certi.choizeus.dev
+    secretName: certi-viewer-tls # 인증서가 저장될 Secret 이름
+  rules:
+  - host: "certi.choizeus.dev"
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: certi-viewer-service
+            port:
+              number: 80
+  - host: "hsst.choizeus.dev"
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: homeserver-status-service
+            port:
+              number: 80
