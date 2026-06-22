@@ -15,8 +15,12 @@ spec:
       labels:
         app: tailscale
     spec:
+      serviceAccountName: tailscale
       containers:
-        - env:
+        - name: tailscale
+          image: ghcr.io/tailscale/tailscale:stable
+          imagePullPolicy: Always
+          env:
             - name: TS_KUBE_SECRET
               value: tailscale-secret
             - name: TS_USERSPACE
@@ -24,21 +28,14 @@ spec:
             - name: TS_AUTH_KEY
               valueFrom:
                 secretKeyRef:
-                  key: AUTH_KEY
-                  name: tailscale-auth
+                  name: tailscale-secret    # 수정됨: 네가 만든 시크릿 이름
+                  key: TS_AUTH_KEY          # 수정됨: 네가 넣은 키 이름
                   optional: true
             - name: TS_ROUTES
-              #value: #pod cidr, #service cidr
-              value: 192.168.0.0/16,10.0.0.0/8
-          image: ghcr.io/tailscale/tailscale:v1.46.1
-          name: tailscale
+              value: "192.168.0.0/16,10.0.0.0/8"
           securityContext:
             runAsGroup: 1000
             runAsUser: 1000
-          volumeMounts:
-            - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
-              name: kube-api-access
-              readOnly: true
       tolerations:
         - effect: NoExecute
           key: node.kubernetes.io/not-ready
@@ -48,23 +45,3 @@ spec:
           key: node.kubernetes.io/unreachable
           operator: Exists
           tolerationSeconds: 300
-      preemptionPolicy: PreemptLowerPriority
-      priority: 0
-      serviceAccountName: tailscale
-      volumes:
-        - name: kube-api-access
-          projected:
-            sources:
-              - serviceAccountToken:
-                  expirationSeconds: 3607
-                  path: token
-              - configMap:
-                  items:
-                    - key: ca.crt
-                      path: ca.crt
-                  name: kube-root-ca.crt
-              - downwardAPI:
-                  items:
-                    - fieldRef:
-                        fieldPath: metadata.namespace
-                      path: namespace
